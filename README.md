@@ -19,7 +19,7 @@ curl -fsSL https://raw.githubusercontent.com/protibimbok/concurtui/master/script
 
 Downloads the release binary for your platform, verifies its checksum and
 installs it to `/usr/local/bin` (sudo only if that isn't writable). Pass
-`--install-dir ~/.local/bin` or `--version v0.1.0` after `bash -s --`.
+`--install-dir ~/.local/bin` or `--version v1.0.0` after `bash -s --`.
 
 ### Quick install (Windows, PowerShell)
 
@@ -84,6 +84,8 @@ sudo apk add --allow-untrusted concurtui_*_linux_amd64.apk
 cargo install concurtui   # builds from source
 ```
 
+Needs Rust 1.88 or newer.
+
 ### Manual
 
 Every [release](https://github.com/protibimbok/concurtui/releases) has
@@ -124,7 +126,6 @@ label at all, or a template mixing text with those in braces:
 concurtui --stream -p "{time} {name}" -n web,api "npm run dev" "npm run api"
 ```
 
-
 `{index}` counts from 0, `{command}` is cut short like a sidebar label, and
 `{time}` is when the line arrived.
 
@@ -145,7 +146,8 @@ in single quotes, as in `HH'h'mm`.
 `-s/--success` picks the commands that must exit with code 0 for concurtui to
 exit with 0 rather than 1: `all` (the default), `first`, `last`,
 `command-{name|index}` or `!command-{name|index}`. Commands still running
-when you quit are stopped by concurtui and don't count as failures.
+when you quit are stopped by concurtui and don't count as failures. Naming a
+command that doesn't exist is an error, and nothing is started.
 
 `-k/--kill-others` stops the other commands as soon as one exits, whatever
 its exit code, and concurtui then quits. The commands it stops do count as
@@ -196,6 +198,10 @@ bottom line just points at the help (`h`).
 Search ignores case and marks matches as you type. `Enter` keeps the search
 and jumps to the most recent match; `Esc` cancels it, or clears it afterwards.
 
+In input mode every key goes to the current command, including `Ctrl+C`.
+`Esc` returns to normal mode. To send `Esc` itself to the command, press
+`Ctrl+A` then `Esc` (`Ctrl+A` twice sends `Ctrl+A`).
+
 ### Stream mode
 
 `s` shows the output of every command in one log, in the order it arrived,
@@ -213,9 +219,18 @@ show up once they finish a line, and full-screen programs are better watched
 on their own. Input mode and restart apply to a single command and are not
 available here.
 
-In input mode every key goes to the current command, including `Ctrl+C`.
-`Esc` returns to normal mode. To send `Esc` itself to the command, press
-`Ctrl+A` then `Esc` (`Ctrl+A` twice sends `Ctrl+A`).
+### Without a terminal
+
+When the output is piped or redirected, as in `concurtui "npm test" > log` or
+in CI, there is no interface. The stream is printed line by line as it
+arrives, without colors, and concurtui exits once every command has. The
+options work as they do otherwise; keys don't, so there is no restart, filter
+or input mode.
+
+## Quitting
+
+concurtui quits when you press `q` or `Ctrl+C`, and by itself once every
+command has exited.
 
 On quit, the output is printed to the terminal, so it stays in the scrollback:
 the log as it was shown if you quit in stream mode, and otherwise every
@@ -224,3 +239,8 @@ command's output in turn, each under its name.
 On quit, every command's process group gets `SIGTERM` and has 3 seconds to
 exit before being killed with `SIGKILL`. On Windows the process tree is
 killed.
+
+On Linux and macOS, `SIGINT`, `SIGTERM` and `SIGHUP` quit the same way: the
+terminal is restored and the commands are stopped. This is also what `Ctrl+C`
+does without a terminal. The exit code is then 128 plus the signal's number,
+such as 130 for `SIGINT`, whatever `--success` says.
