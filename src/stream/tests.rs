@@ -12,6 +12,10 @@ fn split(chunks: &[&str]) -> Vec<String> {
 }
 
 fn stream_with(prefix: &str, names: &[&str], cols: u16) -> Stream {
+    timed(prefix, "", names, cols)
+}
+
+fn timed(prefix: &str, timestamp: &str, names: &[&str], cols: u16) -> Stream {
     let labels = names.iter().zip(100..).map(|(name, pid)| Label {
         name: (*name).to_string(),
         command: format!("run {name}"),
@@ -19,7 +23,12 @@ fn stream_with(prefix: &str, names: &[&str], cols: u16) -> Stream {
         pid: Some(pid),
     });
     let size = PaneSize { rows: 5, cols };
-    Stream::new(prefix.parse().unwrap(), labels.collect(), size)
+    Stream::new(
+        prefix.parse().unwrap(),
+        timestamp.parse().unwrap(),
+        labels.collect(),
+        size,
+    )
 }
 
 fn stream(names: &[&str], cols: u16) -> Stream {
@@ -174,7 +183,15 @@ fn time_is_stamped_when_the_line_arrives() {
     let line = text(&mut stream).remove(0);
     let (time, rest) = line.split_at("2026-01-01 00:00:00.000".len());
     assert_eq!(rest, " │ up");
-    assert!(chrono::NaiveDateTime::parse_from_str(time, TIME_FORMAT).is_ok());
+    assert!(chrono::NaiveDateTime::parse_from_str(time, "%Y-%m-%d %H:%M:%S%.3f").is_ok());
+}
+
+#[test]
+fn time_follows_the_timestamp_format() {
+    let mut stream = timed("{time} {name}", "'at' yyyy", &["web"], 60);
+    stream.push(0, b"up\n");
+    let year = chrono::Local::now().format("%Y");
+    assert_eq!(text(&mut stream), [format!("at {year} web │ up")]);
 }
 
 #[test]

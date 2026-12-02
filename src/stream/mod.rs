@@ -12,15 +12,16 @@ use ratatui::text::Span;
 
 use crate::prefix::{Fields, Prefix};
 use crate::size::PaneSize;
+use crate::timestamp::Timestamp;
 use crate::view::{SCROLLBACK, View};
 use splitter::Splitter;
 
 const RESET: &[u8] = b"\x1b[m";
-const TIME_FORMAT: &str = "%Y-%m-%d %H:%M:%S%.3f";
 
 pub struct Stream {
     view: View,
     prefix: Prefix,
+    timestamp: Timestamp,
     sources: Vec<Source>,
     /// Oldest first. Kept so the view can be drawn again.
     lines: VecDeque<Line>,
@@ -50,7 +51,7 @@ struct Line {
 }
 
 impl Stream {
-    pub fn new(prefix: Prefix, labels: Vec<Label>, size: PaneSize) -> Self {
+    pub fn new(prefix: Prefix, timestamp: Timestamp, labels: Vec<Label>, size: PaneSize) -> Self {
         let sources = labels
             .into_iter()
             .map(|label| Source {
@@ -62,6 +63,7 @@ impl Stream {
         let mut stream = Self {
             view: View::new(size),
             prefix,
+            timestamp,
             sources,
             lines: VecDeque::new(),
             drawn: false,
@@ -181,7 +183,7 @@ impl Stream {
     fn render(&self, source: usize) -> String {
         let label = &self.sources[source].label;
         let time = if self.prefix.has_time() {
-            chrono::Local::now().format(TIME_FORMAT).to_string()
+            self.timestamp.format(&chrono::Local::now().fixed_offset())
         } else {
             String::new()
         };

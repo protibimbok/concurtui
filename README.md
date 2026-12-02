@@ -126,7 +126,21 @@ concurtui --stream -p "{time} {name}" -n web,api "npm run dev" "npm run api"
 
 
 `{index}` counts from 0, `{command}` is cut short like a sidebar label, and
-`{time}` is when the line arrived, as `2026-01-31 14:05:09.123`.
+`{time}` is when the line arrived.
+
+`-t/--timestamp-format` sets how `{time}` is written, using the
+[Unicode date field symbols](https://www.unicode.org/reports/tr35/tr35-dates.html#Date_Field_Symbol_Table);
+the default is `yyyy-MM-dd HH:mm:ss.SSS`:
+
+```sh
+concurtui --stream -p time -t "HH:mm:ss" "npm run dev" "npm run api"
+```
+
+The supported letters are `y` (year), `Q` (quarter), `M` (month), `d` (day),
+`D` (day of the year), `E` (weekday), `a` (AM/PM), `h` `H` `K` `k` (hour),
+`m` (minute), `s` (second), `S` (fraction of a second) and `O` or `ZZZZ`
+(offset from GMT). Month and weekday names are in English. Other letters go
+in single quotes, as in `HH'h'mm`.
 
 `-s/--success` picks the commands that must exit with code 0 for concurtui to
 exit with 0 rather than 1: `all` (the default), `first`, `last`,

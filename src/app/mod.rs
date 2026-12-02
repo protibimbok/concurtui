@@ -18,6 +18,7 @@ use crate::prefix::Prefix;
 use crate::process::Signal;
 use crate::search::Search;
 use crate::stream::{Label, Stream};
+use crate::timestamp::Timestamp;
 use crate::ui::{self, Areas, Thumb};
 use crate::view::View;
 
@@ -84,6 +85,7 @@ pub struct Options {
     pub kill: Kill,
     pub colors: Vec<Color>,
     pub prefix: Prefix,
+    pub timestamp: Timestamp,
 }
 
 pub struct App {
@@ -124,6 +126,7 @@ impl App {
             kill,
             colors,
             prefix,
+            timestamp,
         } = options;
         let names: Vec<String> = commands
             .iter()
@@ -152,7 +155,7 @@ impl App {
             color,
             pid: pane.pid(),
         });
-        let stream = Stream::new(prefix, labels.collect(), wide.pane_size());
+        let stream = Stream::new(prefix, timestamp, labels.collect(), wide.pane_size());
         Ok(Self {
             panes,
             active: 0,

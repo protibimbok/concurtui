@@ -7,6 +7,7 @@ mod search;
 mod size;
 mod stream;
 mod success;
+mod timestamp;
 mod ui;
 mod view;
 
@@ -31,6 +32,7 @@ use color::PrefixColors;
 use prefix::Prefix;
 use process::Signal;
 use success::Success;
+use timestamp::Timestamp;
 use ui::Theme;
 
 #[derive(Parser)]
@@ -44,6 +46,15 @@ struct Cli {
     /// time, none, or a template such as "{time} {name}"
     #[arg(short, long, default_value = "name", value_name = "PREFIX")]
     prefix: Prefix,
+
+    /// Format of {time} in the prefix, in Unicode date field symbols
+    #[arg(
+        short,
+        long,
+        default_value = "yyyy-MM-dd HH:mm:ss.SSS",
+        value_name = "FORMAT"
+    )]
+    timestamp_format: Timestamp,
 
     /// Colors of the commands' labels, comma-separated and in command order;
     /// the last one is repeated: auto, a name such as red or redBright,
@@ -124,6 +135,7 @@ fn main() -> Result<ExitCode> {
                 .prefix_colors
                 .resolve(cli.commands.len(), Theme::detect()),
             prefix: cli.prefix,
+            timestamp: cli.timestamp_format,
         },
         crossterm::terminal::size()?,
         tx.clone(),
