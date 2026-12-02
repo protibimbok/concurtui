@@ -1,0 +1,7 @@
+# The release workflow pins its actions to commits; this proposes the updates.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
