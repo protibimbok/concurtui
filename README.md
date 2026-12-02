@@ -116,6 +116,18 @@ A color is a name (`black`, `red`, `green`, `yellow`, `blue`, `magenta`,
 color concurtui would have picked. With more commands than colors, the last
 color is used for the rest.
 
+`-p/--prefix` sets what the lines of the [stream](#stream-mode) are labelled
+with: `name` (the default), `index`, `command`, `pid`, `time`, `none` for no
+label at all, or a template mixing text with those in braces:
+
+```sh
+concurtui --stream -p "{time} {name}" -n web,api "npm run dev" "npm run api"
+```
+
+
+`{index}` counts from 0, `{command}` is cut short like a sidebar label, and
+`{time}` is when the line arrived, as `2026-01-31 14:05:09.123`.
+
 `-s/--success` picks the commands that must exit with code 0 for concurtui to
 exit with 0 rather than 1: `all` (the default), `first`, `last`,
 `command-{name|index}` or `!command-{name|index}`. Commands still running

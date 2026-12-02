@@ -38,6 +38,10 @@ impl Pane {
         &self.command
     }
 
+    pub fn pid(&self) -> Option<u32> {
+        self.proc.pid()
+    }
+
     pub fn status(&self) -> Status {
         self.status
     }

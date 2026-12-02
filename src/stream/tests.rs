@@ -11,9 +11,19 @@ fn split(chunks: &[&str]) -> Vec<String> {
     lines
 }
 
+fn stream_with(prefix: &str, names: &[&str], cols: u16) -> Stream {
+    let labels = names.iter().zip(100..).map(|(name, pid)| Label {
+        name: (*name).to_string(),
+        command: format!("run {name}"),
+        color: Color::Red,
+        pid: Some(pid),
+    });
+    let size = PaneSize { rows: 5, cols };
+    Stream::new(prefix.parse().unwrap(), labels.collect(), size)
+}
+
 fn stream(names: &[&str], cols: u16) -> Stream {
-    let commands = names.iter().map(|name| (*name, Color::Red));
-    Stream::new(commands, PaneSize { rows: 5, cols })
+    stream_with("name", names, cols)
 }
 
 fn text(stream: &mut Stream) -> Vec<String> {
@@ -121,4 +131,63 @@ fn formatted_has_the_shown_lines_with_their_labels() {
     assert!(printed.contains("one"));
     assert!(!printed.contains("two"));
     assert!(printed.ends_with("one\x1b[m\n"));
+}
+
+#[test]
+fn the_prefix_is_a_template() {
+    let mut stream = stream_with("{index}:{command}", &["web", "db"], 40);
+    stream.push(0, b"up\n");
+    stream.push(1, b"up\n");
+    assert_eq!(text(&mut stream), ["0:run web │ up", "1:run db  │ up"]);
+}
+
+#[test]
+fn no_prefix_leaves_out_the_separator() {
+    let mut stream = stream_with("none", &["web"], 40);
+    stream.push(0, b"up\n");
+    assert_eq!(text(&mut stream), ["up"]);
+    assert_eq!(stream.formatted(), b"up\x1b[m\n");
+}
+
+#[test]
+fn a_restart_changes_the_pid_of_later_lines() {
+    let mut stream = stream_with("pid", &["web"], 40);
+    stream.push(0, b"one\n");
+    stream.set_pid(0, Some(7));
+    stream.push(0, b"two\n");
+    assert_eq!(text(&mut stream), ["100 │ one", "7   │ two"]);
+}
+
+#[test]
+fn a_wider_prefix_realigns_the_earlier_lines() {
+    let mut stream = stream_with("pid", &["web"], 40);
+    stream.push(0, b"one\n");
+    stream.set_pid(0, Some(12345));
+    stream.push(0, b"two\n");
+    assert_eq!(text(&mut stream), ["100   │ one", "12345 │ two"]);
+}
+
+#[test]
+fn time_is_stamped_when_the_line_arrives() {
+    let mut stream = stream_with("time", &["web"], 60);
+    stream.push(0, b"up\n");
+    let line = text(&mut stream).remove(0);
+    let (time, rest) = line.split_at("2026-01-01 00:00:00.000".len());
+    assert_eq!(rest, " │ up");
+    assert!(chrono::NaiveDateTime::parse_from_str(time, TIME_FORMAT).is_ok());
+}
+
+#[test]
+fn realigning_keeps_the_scroll_position() {
+    let mut stream = stream_with("pid", &["web"], 40);
+    for n in 0..20 {
+        stream.push(0, format!("{n}\n").as_bytes());
+    }
+    stream.view_mut().scroll_to(10);
+    let top = stream.view().top_line();
+    stream.set_pid(0, Some(12345));
+    stream.push(0, b"new\n");
+    assert_eq!(stream.view().top_line(), top);
+    assert!(stream.view().has_unseen_output());
+    assert_eq!(text(&mut stream)[0], "100   │ 0");
 }

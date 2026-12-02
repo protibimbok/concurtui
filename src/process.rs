@@ -126,6 +126,10 @@ impl Proc {
             .and_then(|()| self.writer.flush());
     }
 
+    pub fn pid(&self) -> Option<u32> {
+        self.pid
+    }
+
     pub fn resize(&self, size: PaneSize) {
         let _ = self.master.resize(size.into());
     }

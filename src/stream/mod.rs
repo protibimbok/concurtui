@@ -3,61 +3,78 @@
 mod splitter;
 
 use std::collections::VecDeque;
+use std::rc::Rc;
 
 use crossterm::style::SetForegroundColor;
 use ratatui::backend::IntoCrossterm;
 use ratatui::style::Color;
 use ratatui::text::Span;
 
+use crate::prefix::{Fields, Prefix};
 use crate::size::PaneSize;
 use crate::view::{SCROLLBACK, View};
 use splitter::Splitter;
 
 const RESET: &[u8] = b"\x1b[m";
+const TIME_FORMAT: &str = "%Y-%m-%d %H:%M:%S%.3f";
 
 pub struct Stream {
     view: View,
+    prefix: Prefix,
     sources: Vec<Source>,
     /// Oldest first. Kept so the view can be drawn again.
     lines: VecDeque<Line>,
     drawn: bool,
+    /// Columns of the widest prefix so far; shorter ones are padded to it.
+    width: usize,
+}
+
+/// What the lines of one command are labelled with.
+pub struct Label {
+    pub name: String,
+    pub command: String,
+    pub color: Color,
+    pub pid: Option<u32>,
 }
 
 struct Source {
-    /// The command's name in its color, padded to the longest name.
-    label: Vec<u8>,
+    label: Label,
     splitter: Splitter,
     hidden: bool,
 }
 
 struct Line {
     source: usize,
+    prefix: Rc<str>,
     text: Vec<u8>,
 }
 
 impl Stream {
-    pub fn new<'a>(commands: impl IntoIterator<Item = (&'a str, Color)>, size: PaneSize) -> Self {
-        let commands: Vec<_> = commands.into_iter().collect();
-        let width = |name: &str| Span::raw(name).width();
-        let longest = commands.iter().map(|(name, _)| width(name)).max();
-        let sources = commands
+    pub fn new(prefix: Prefix, labels: Vec<Label>, size: PaneSize) -> Self {
+        let sources = labels
             .into_iter()
-            .map(|(name, color)| {
-                let pad = longest.unwrap_or(0) - width(name);
-                let color = SetForegroundColor(color.into_crossterm());
-                Source {
-                    label: format!("{color}{name}{:pad$}\x1b[m \x1b[2m│\x1b[m ", "").into_bytes(),
-                    splitter: Splitter::default(),
-                    hidden: false,
-                }
+            .map(|label| Source {
+                label,
+                splitter: Splitter::default(),
+                hidden: false,
             })
             .collect();
-        Self {
+        let mut stream = Self {
             view: View::new(size),
+            prefix,
             sources,
             lines: VecDeque::new(),
             drawn: false,
-        }
+            width: 0,
+        };
+        let widths = (0..stream.sources.len()).map(|i| Span::raw(stream.render(i)).width());
+        stream.width = widths.max().unwrap_or(0);
+        stream
+    }
+
+    /// A restarted command has a new pid.
+    pub fn set_pid(&mut self, source: usize, pid: Option<u32>) {
+        self.sources[source].label.pid = pid;
     }
 
     pub fn view(&self) -> &View {
@@ -124,11 +141,8 @@ impl Stream {
     pub fn formatted(&self) -> Vec<u8> {
         let mut bytes = Vec::new();
         for line in &self.lines {
-            let source = &self.sources[line.source];
-            if !source.hidden {
-                bytes.extend(&source.label);
-                bytes.extend(&line.text);
-                bytes.extend(RESET);
+            if !self.sources[line.source].hidden {
+                self.write(line, &mut bytes);
                 bytes.push(b'\n');
             }
         }
@@ -136,10 +150,27 @@ impl Stream {
     }
 
     fn append(&mut self, source: usize, lines: Vec<Vec<u8>>) {
+        if lines.is_empty() {
+            return;
+        }
+        let prefix: Rc<str> = self.render(source).into();
+        let width = Span::raw(&*prefix).width();
+        if width > self.width {
+            // The lines drawn so far are padded to the old width.
+            self.width = width;
+            let at = self.view.screen().scrollback();
+            self.redraw();
+            self.view.scroll_to(at);
+        }
         let mut bytes = Vec::new();
         for text in lines {
-            let line = Line { source, text };
-            Self::format(&self.sources, &mut self.drawn, &line, &mut bytes);
+            let prefix = prefix.clone();
+            let line = Line {
+                source,
+                prefix,
+                text,
+            };
+            self.draw(&line, &mut bytes);
             self.lines.push_back(line);
         }
         let excess = self.lines.len().saturating_sub(SCROLLBACK);
@@ -147,28 +178,53 @@ impl Stream {
         self.view.process(&bytes);
     }
 
+    fn render(&self, source: usize) -> String {
+        let label = &self.sources[source].label;
+        let time = if self.prefix.has_time() {
+            chrono::Local::now().format(TIME_FORMAT).to_string()
+        } else {
+            String::new()
+        };
+        self.prefix.render(&Fields {
+            index: source,
+            name: &label.name,
+            command: &label.command,
+            pid: label.pid,
+            time: &time,
+        })
+    }
+
     fn redraw(&mut self) {
         self.view = View::new(self.view.size());
         self.drawn = false;
         let mut bytes = Vec::new();
-        for line in &self.lines {
-            Self::format(&self.sources, &mut self.drawn, line, &mut bytes);
+        for line in std::mem::take(&mut self.lines) {
+            self.draw(&line, &mut bytes);
+            self.lines.push_back(line);
         }
         self.view.process(&bytes);
     }
 
     /// Writes `line` after what is drawn already, unless its command is hidden.
-    fn format(sources: &[Source], drawn: &mut bool, line: &Line, bytes: &mut Vec<u8>) {
-        let source = &sources[line.source];
-        if source.hidden {
+    fn draw(&mut self, line: &Line, bytes: &mut Vec<u8>) {
+        if self.sources[line.source].hidden {
             return;
         }
         // The line break goes before the line, not after it, so the view
         // doesn't end in an empty row.
-        if std::mem::replace(drawn, true) {
+        if std::mem::replace(&mut self.drawn, true) {
             bytes.extend(b"\r\n");
         }
-        bytes.extend(&source.label);
+        self.write(line, bytes);
+    }
+
+    fn write(&self, line: &Line, bytes: &mut Vec<u8>) {
+        if self.width > 0 {
+            let color = SetForegroundColor(self.sources[line.source].label.color.into_crossterm());
+            let prefix = &line.prefix;
+            let pad = self.width - Span::raw(&**prefix).width();
+            bytes.extend(format!("{color}{prefix}{:pad$}\x1b[m \x1b[2m│\x1b[m ", "").into_bytes());
+        }
         bytes.extend(&line.text);
         bytes.extend(RESET);
     }

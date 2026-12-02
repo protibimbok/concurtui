@@ -14,9 +14,10 @@ use ratatui::layout::{Position, Rect};
 use ratatui::style::Color;
 
 use crate::pane::{self, Pane, Status};
+use crate::prefix::Prefix;
 use crate::process::Signal;
 use crate::search::Search;
-use crate::stream::Stream;
+use crate::stream::{Label, Stream};
 use crate::ui::{self, Areas, Thumb};
 use crate::view::View;
 
@@ -82,6 +83,7 @@ pub struct Options {
     pub streaming: bool,
     pub kill: Kill,
     pub colors: Vec<Color>,
+    pub prefix: Prefix,
 }
 
 pub struct App {
@@ -121,6 +123,7 @@ impl App {
             streaming,
             kill,
             colors,
+            prefix,
         } = options;
         let names: Vec<String> = commands
             .iter()
@@ -134,9 +137,7 @@ impl App {
         let screen = Rect::new(0, 0, cols, rows);
         let tabs = Areas::new(screen, sidebar_width, title.is_some());
         let wide = Areas::new(screen, 0, title.is_some());
-        let labels = names.iter().map(String::as_str).zip(colors.iter().copied());
-        let stream = Stream::new(labels, wide.pane_size());
-        let panes = names
+        let panes: Vec<Pane> = names
             .into_iter()
             .zip(commands)
             .enumerate()
@@ -144,6 +145,14 @@ impl App {
                 Pane::spawn(i, name, command.clone(), tabs.pane_size(), &tx)
             })
             .collect::<Result<_>>()?;
+        let labels = panes.iter().zip(&colors).map(|(pane, &color)| Label {
+            name: pane.name().to_string(),
+            // Only the first line of a multi-line command fits.
+            command: truncate(pane.command().lines().next().unwrap_or_default(), MAX_NAME),
+            color,
+            pid: pane.pid(),
+        });
+        let stream = Stream::new(prefix, labels.collect(), wide.pane_size());
         Ok(Self {
             panes,
             active: 0,
@@ -603,6 +612,8 @@ impl App {
             self.exits.push((self.active, code));
         }
         self.stream.end(self.active, "restarted");
+        self.stream
+            .set_pid(self.active, self.panes[self.active].pid());
         self.find();
     }
 

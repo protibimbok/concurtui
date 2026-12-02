@@ -1,6 +1,7 @@
 mod app;
 mod color;
 mod pane;
+mod prefix;
 mod process;
 mod search;
 mod size;
@@ -27,6 +28,7 @@ use ratatui::backend::CrosstermBackend;
 
 use app::{App, Kill, KillOthers, Msg, Options};
 use color::PrefixColors;
+use prefix::Prefix;
 use process::Signal;
 use success::Success;
 use ui::Theme;
@@ -37,6 +39,11 @@ struct Cli {
     /// Tab labels, comma-separated and in command order [default: the command text]
     #[arg(short, long, value_delimiter = ',', value_name = "NAME")]
     names: Vec<String>,
+
+    /// What the stream's lines are labelled with: index, name, command, pid,
+    /// time, none, or a template such as "{time} {name}"
+    #[arg(short, long, default_value = "name", value_name = "PREFIX")]
+    prefix: Prefix,
 
     /// Colors of the commands' labels, comma-separated and in command order;
     /// the last one is repeated: auto, a name such as red or redBright,
@@ -116,6 +123,7 @@ fn main() -> Result<ExitCode> {
             colors: cli
                 .prefix_colors
                 .resolve(cli.commands.len(), Theme::detect()),
+            prefix: cli.prefix,
         },
         crossterm::terminal::size()?,
         tx.clone(),
