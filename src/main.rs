@@ -173,9 +173,11 @@ fn run(
     let theme = Theme::detect();
     let mut dirty = true;
     let mut last_draw: Option<Instant> = None;
+    let mut animating = false;
     while !app.should_quit() {
         let wait = last_draw.map_or(Duration::ZERO, |t| FRAME.saturating_sub(t.elapsed()));
         if dirty && wait.is_zero() {
+            animating = app.animating();
             terminal.draw(|frame| ui::draw(frame, app, theme))?;
             last_draw = Some(Instant::now());
             dirty = false;
@@ -187,7 +189,7 @@ fn run(
         let timeout = if dirty {
             Some(wait.max(Duration::from_millis(1)))
         } else {
-            app.animating().then_some(ui::SPINNER_FRAME)
+            animating.then_some(ui::SPINNER_FRAME)
         };
         let msg = match timeout {
             Some(timeout) => match rx.recv_timeout(timeout) {
