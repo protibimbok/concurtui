@@ -472,6 +472,7 @@ impl App {
     /// `Esc` drops it.
     fn on_search_key(&mut self, key: KeyEvent) -> bool {
         match key.code {
+            KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => self.quit = true,
             KeyCode::Esc => {
                 self.search.clear();
                 self.mode = Mode::Normal;
