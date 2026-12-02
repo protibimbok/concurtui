@@ -28,6 +28,8 @@ pub struct Stream {
     drawn: bool,
     /// Columns of the widest prefix so far; shorter ones are padded to it.
     width: usize,
+    /// How many of the newest lines `take_plain` hasn't returned yet.
+    fresh: usize,
 }
 
 /// What the lines of one command are labelled with.
@@ -68,6 +70,7 @@ impl Stream {
             lines: VecDeque::new(),
             drawn: false,
             width: 0,
+            fresh: 0,
         };
         let widths = (0..stream.sources.len()).map(|i| Span::raw(stream.render(i)).width());
         stream.width = widths.max().unwrap_or(0);
@@ -104,6 +107,7 @@ impl Stream {
 
     pub fn clear(&mut self) {
         self.lines.clear();
+        self.fresh = 0;
         self.redraw();
     }
 
@@ -151,6 +155,32 @@ impl Stream {
         bytes
     }
 
+    /// The lines added since the last call, as text without colors.
+    pub fn take_plain(&mut self) -> Vec<u8> {
+        let start = self.lines.len() - std::mem::take(&mut self.fresh);
+        let mut bytes = Vec::new();
+        for line in self.lines.range(start..) {
+            if self.width > 0 {
+                let prefix = &line.prefix;
+                let pad = self.width - Span::raw(&**prefix).width();
+                bytes.extend(format!("{prefix}{:pad$} │ ", "").into_bytes());
+            }
+            // The only escape sequences the splitter keeps set attributes.
+            let mut escaped = false;
+            for &byte in &line.text {
+                if escaped {
+                    escaped = byte != b'm';
+                } else if byte == 0x1b {
+                    escaped = true;
+                } else {
+                    bytes.push(byte);
+                }
+            }
+            bytes.push(b'\n');
+        }
+        bytes
+    }
+
     fn append(&mut self, source: usize, lines: Vec<Vec<u8>>) {
         if lines.is_empty() {
             return;
@@ -164,6 +194,7 @@ impl Stream {
             self.redraw();
             self.view.scroll_to(at);
         }
+        self.fresh += lines.len();
         let mut bytes = Vec::new();
         for text in lines {
             let prefix = prefix.clone();
@@ -177,6 +208,7 @@ impl Stream {
         }
         let excess = self.lines.len().saturating_sub(SCROLLBACK);
         self.lines.drain(..excess);
+        self.fresh = self.fresh.min(self.lines.len());
         self.view.process(&bytes);
     }
 

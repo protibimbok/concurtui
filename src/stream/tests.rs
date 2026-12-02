@@ -208,3 +208,31 @@ fn realigning_keeps_the_scroll_position() {
     assert!(stream.view().has_unseen_output());
     assert_eq!(text(&mut stream)[0], "100   │ 0");
 }
+
+fn plain(stream: &mut Stream) -> String {
+    String::from_utf8(stream.take_plain()).unwrap()
+}
+
+#[test]
+fn plain_text_has_each_new_line_once_without_colors() {
+    let mut stream = stream(&["web", "api"], 40);
+    stream.push(0, b"\x1b[31mred\nstill red\x1b[m\nhalf");
+    assert_eq!(plain(&mut stream), "web │ red\nweb │ still red\n");
+    assert_eq!(plain(&mut stream), "");
+    stream.push(1, b"up\n");
+    stream.end(0, "exited with code 0");
+    assert_eq!(
+        plain(&mut stream),
+        "api │ up\nweb │ half\nweb │ exited with code 0\n"
+    );
+}
+
+#[test]
+fn plain_text_survives_more_lines_than_are_kept() {
+    let mut stream = stream_with("none", &["web"], 40);
+    let burst = "x\n".repeat(SCROLLBACK + 5);
+    stream.push(0, burst.as_bytes());
+    assert_eq!(plain(&mut stream).lines().count(), SCROLLBACK);
+    stream.push(0, b"last\n");
+    assert_eq!(plain(&mut stream), "last\n");
+}

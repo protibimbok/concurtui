@@ -11,7 +11,7 @@ mod timestamp;
 mod ui;
 mod view;
 
-use std::io::{self, Stdout, Write};
+use std::io::{self, IsTerminal, Stdout, Write};
 use std::process::ExitCode;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::thread;
@@ -111,6 +111,9 @@ const FRAME: Duration = Duration::from_millis(16);
 
 const QUEUE: usize = 256;
 
+/// The size commands are told their terminal has when there is none.
+const PIPED_SIZE: (u16, u16) = (80, 24);
+
 fn main() -> Result<ExitCode> {
     let cli = Cli::parse();
     if let Err(message) = cli.success.check(&cli.names, cli.commands.len()) {
@@ -119,6 +122,7 @@ fn main() -> Result<ExitCode> {
             .exit();
     }
     let (tx, rx) = mpsc::sync_channel(QUEUE);
+    let interactive = io::stdout().is_terminal();
 
     let kill = Kill {
         others: match (cli.kill_others, cli.kill_others_on_fail) {
@@ -137,7 +141,7 @@ fn main() -> Result<ExitCode> {
         &cli.names,
         Options {
             title: cli.title,
-            streaming: cli.stream,
+            streaming: cli.stream || !interactive,
             kill,
             colors: cli
                 .prefix_colors
@@ -145,23 +149,46 @@ fn main() -> Result<ExitCode> {
             prefix: cli.prefix,
             timestamp: cli.timestamp_format,
         },
-        crossterm::terminal::size()?,
+        if interactive {
+            crossterm::terminal::size()?
+        } else {
+            PIPED_SIZE
+        },
         tx.clone(),
     )?;
 
-    // The TUI is left at the end of this block, before `app` is dropped and
-    // stops the commands, so a slow shutdown doesn't look like a hang.
-    {
-        let mut tui = Tui::enter()?;
-        run(&mut tui.terminal, &mut app, tx, &rx)
-    }?;
-    io::stdout().write_all(&app.transcript())?;
+    if interactive {
+        // The TUI is left at the end of this block, before `app` is dropped and
+        // stops the commands, so a slow shutdown doesn't look like a hang.
+        {
+            let mut tui = Tui::enter()?;
+            run(&mut tui.terminal, &mut app, tx, &rx)
+        }?;
+        io::stdout().write_all(&app.transcript())?;
+    } else {
+        pipe(&mut app, &rx)?;
+    }
     let met = cli.success.met(&cli.names, cli.commands.len(), app.exits());
     Ok(if met {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
     })
+}
+
+/// Without a terminal there is no TUI: the stream is printed as it arrives.
+fn pipe(app: &mut App, rx: &Receiver<Msg>) -> Result<()> {
+    let mut out = io::stdout().lock();
+    while !app.should_quit() {
+        let Ok(msg) = rx.recv() else { break };
+        // Written after every message: the stream only keeps so many lines.
+        for msg in std::iter::once(msg).chain(rx.try_iter().take(1024)) {
+            app.handle(msg);
+            out.write_all(&app.take_plain())?;
+        }
+        out.flush()?;
+    }
+    Ok(())
 }
 
 fn run(

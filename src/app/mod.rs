@@ -284,6 +284,10 @@ impl App {
         bytes
     }
 
+    pub fn take_plain(&mut self) -> Vec<u8> {
+        self.stream.take_plain()
+    }
+
     pub fn animating(&self) -> bool {
         self.panes.iter().any(|pane| pane.starting().is_some())
     }
