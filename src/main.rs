@@ -40,6 +40,10 @@ struct Cli {
     #[arg(short, long, default_value = "all", value_name = "POLICY")]
     success: Success,
 
+    /// Stops the other commands as soon as one exits
+    #[arg(short, long)]
+    kill_others: bool,
+
     /// Adds a top row showing this text and the working directory
     #[arg(long)]
     title: Option<String>,
@@ -67,6 +71,7 @@ fn main() -> Result<ExitCode> {
         &cli.names,
         cli.title,
         cli.stream,
+        cli.kill_others,
         crossterm::terminal::size()?,
         tx.clone(),
     )?;

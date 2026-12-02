@@ -57,6 +57,7 @@ pub struct App {
     stream: Stream,
     streaming: bool,
     exits: Vec<(usize, u32)>,
+    kill_others: bool,
     quit: bool,
     mode: Mode,
     /// While the scrollbar is dragged: the row of the thumb that is held.
@@ -77,6 +78,7 @@ impl App {
         names: &[String],
         title: Option<String>,
         streaming: bool,
+        kill_others: bool,
         (cols, rows): (u16, u16),
         tx: Sender<Msg>,
     ) -> Result<Self> {
@@ -112,6 +114,7 @@ impl App {
             stream,
             streaming,
             exits: Vec::new(),
+            kill_others,
             quit: false,
             mode: Mode::Normal,
             drag: None,
@@ -244,6 +247,9 @@ impl App {
                 self.exits.push((id.pane, code));
                 self.stream
                     .end(id.pane, &format!("exited with code {code}"));
+                if self.kill_others {
+                    pane::stop_others(&mut self.panes, id.pane);
+                }
                 if self
                     .panes
                     .iter()

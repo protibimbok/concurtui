@@ -122,3 +122,9 @@ impl Pane {
 pub fn stop_all(panes: &mut [Pane]) {
     process::stop_all(panes.iter_mut().map(|pane| &mut pane.proc));
 }
+
+/// Stops every running command except `keep`'s.
+pub fn stop_others(panes: &mut [Pane], keep: usize) {
+    let others = panes.iter_mut().enumerate().filter(|(i, _)| *i != keep);
+    process::stop_all(others.map(|(_, pane)| &mut pane.proc));
+}

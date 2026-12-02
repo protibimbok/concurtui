@@ -103,11 +103,16 @@ Labels longer than 20 characters are cut short. `--title` adds a top row
 with that text and the working directory. `--stream` starts in
 [stream mode](#stream-mode).
 
-`-s/--success` means what it does in `concurrently`: it picks the commands
-that must exit with code 0 for concurtui to exit with 0 rather than 1: `all`
-(the default), `first`, `last`, `command-{name|index}` or
-`!command-{name|index}`. Commands still running when you quit are stopped by
-concurtui and don't count as failures.
+`-s/--success` picks the commands that must exit with code 0 for concurtui to
+exit with 0 rather than 1: `all` (the default), `first`, `last`,
+`command-{name|index}` or `!command-{name|index}`. Commands still running
+when you quit are stopped by concurtui and don't count as failures.
+
+`-k/--kill-others` stops the other commands as soon as one exits, whatever
+its exit code, and concurtui then quits. The commands it stops do count as
+failed, so with the default `--success all` the exit code is 1; pair it with
+`--success first` or `--success command-{name|index}` to take the result from
+the command that finished.
 
 The sidebar marks each command as starting (a spinner), running (its number),
 exited successfully (green `✓`) or failed (red `✕`); the exit code is shown
