@@ -4,10 +4,12 @@ mod process;
 mod search;
 mod size;
 mod stream;
+mod success;
 mod ui;
 mod view;
 
 use std::io::{self, Stdout, Write};
+use std::process::ExitCode;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -23,6 +25,7 @@ use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 
 use app::{App, Msg};
+use success::Success;
 use ui::Theme;
 
 #[derive(Parser)]
@@ -32,12 +35,17 @@ struct Cli {
     #[arg(short, long, value_delimiter = ',', value_name = "NAME")]
     names: Vec<String>,
 
+    /// Which commands must exit with code 0 for concurtui to do so too: all,
+    /// first, last, command-{name|index} or !command-{name|index}
+    #[arg(short, long, default_value = "all", value_name = "POLICY")]
+    success: Success,
+
     /// Adds a top row showing this text and the working directory
-    #[arg(short, long)]
+    #[arg(long)]
     title: Option<String>,
 
     /// Starts in stream mode: every command's output in one log
-    #[arg(short, long)]
+    #[arg(long)]
     stream: bool,
 
     /// Commands to run, each one quoted as a single argument
@@ -50,7 +58,7 @@ type Term = Terminal<CrosstermBackend<Stdout>>;
 /// Minimum time between two redraws (about 60 fps).
 const FRAME: Duration = Duration::from_millis(16);
 
-fn main() -> Result<()> {
+fn main() -> Result<ExitCode> {
     let cli = Cli::parse();
     let (tx, rx) = mpsc::channel();
 
@@ -70,7 +78,12 @@ fn main() -> Result<()> {
         run(&mut tui.terminal, &mut app, tx, &rx)
     }?;
     io::stdout().write_all(&app.transcript())?;
-    Ok(())
+    let met = cli.success.met(&cli.names, cli.commands.len(), app.exits());
+    Ok(if met {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    })
 }
 
 fn run(

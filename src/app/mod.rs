@@ -56,6 +56,7 @@ pub struct App {
     active: usize,
     stream: Stream,
     streaming: bool,
+    exits: Vec<(usize, u32)>,
     quit: bool,
     mode: Mode,
     /// While the scrollbar is dragged: the row of the thumb that is held.
@@ -110,6 +111,7 @@ impl App {
             active: 0,
             stream,
             streaming,
+            exits: Vec::new(),
             quit: false,
             mode: Mode::Normal,
             drag: None,
@@ -198,6 +200,10 @@ impl App {
         self.quit
     }
 
+    pub fn exits(&self) -> &[(usize, u32)] {
+        &self.exits
+    }
+
     /// The output to leave in the terminal after the TUI
     pub fn transcript(&mut self) -> Vec<u8> {
         if self.streaming {
@@ -235,6 +241,7 @@ impl App {
             }
             Msg::Exited { id, code } if self.is_current(id) => {
                 self.panes[id.pane].set_exited(code);
+                self.exits.push((id.pane, code));
                 self.stream
                     .end(id.pane, &format!("exited with code {code}"));
                 if self
@@ -512,6 +519,10 @@ impl App {
     fn restart(&mut self) {
         let size = self.layout(self.sidebar_width).pane_size();
         self.panes[self.active].restart(size, &self.tx);
+        self.exits.retain(|&(pane, _)| pane != self.active);
+        if let Status::Exited(code) = self.panes[self.active].status() {
+            self.exits.push((self.active, code));
+        }
         self.stream.end(self.active, "restarted");
         self.find();
     }

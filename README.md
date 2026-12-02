@@ -99,9 +99,15 @@ concurtui -n web,api,test "npm run dev" "npm run api" "cargo watch -x test"
 
 Each argument is one command, run with `sh -c` (`cmd /C` on Windows).
 `-n/--names` sets the sidebar labels; without it, they show the command text.
-Labels longer than 20 characters are cut short. `-t/--title` adds a top row
-with that text and the working directory. `-s/--stream` starts in
+Labels longer than 20 characters are cut short. `--title` adds a top row
+with that text and the working directory. `--stream` starts in
 [stream mode](#stream-mode).
+
+`-s/--success` means what it does in `concurrently`: it picks the commands
+that must exit with code 0 for concurtui to exit with 0 rather than 1: `all`
+(the default), `first`, `last`, `command-{name|index}` or
+`!command-{name|index}`. Commands still running when you quit are stopped by
+concurtui and don't count as failures.
 
 The sidebar marks each command as starting (a spinner), running (its number),
 exited successfully (green `✓`) or failed (red `✕`); the exit code is shown
