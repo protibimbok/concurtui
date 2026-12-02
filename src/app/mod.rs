@@ -46,6 +46,9 @@ pub enum Msg {
     },
     /// The kill timeout ran out for these runs.
     ForceKill(Vec<Id>),
+    /// concurtui itself was sent this signal.
+    #[cfg(unix)]
+    Signal(i32),
 }
 
 /// What key presses do.
@@ -98,6 +101,7 @@ pub struct App {
     /// The runs that were stopped because another command exited.
     signalled: Vec<Id>,
     quit: bool,
+    signal: Option<i32>,
     mode: Mode,
     /// While the scrollbar is dragged: the row of the thumb that is held.
     drag: Option<usize>,
@@ -165,6 +169,7 @@ impl App {
             kill,
             signalled: Vec::new(),
             quit: false,
+            signal: None,
             mode: Mode::Normal,
             drag: None,
             search: Search::default(),
@@ -256,6 +261,11 @@ impl App {
 
     pub fn should_quit(&self) -> bool {
         self.quit
+    }
+
+    /// The signal that made concurtui quit, if one did.
+    pub fn signal(&self) -> Option<i32> {
+        self.signal
     }
 
     pub fn exits(&self) -> &[(usize, u32)] {
@@ -366,6 +376,12 @@ impl App {
                         self.panes[id.pane].kill();
                     }
                 }
+                false
+            }
+            #[cfg(unix)]
+            Msg::Signal(signal) => {
+                self.signal = Some(signal);
+                self.quit = true;
                 false
             }
             // Unhandled input, and events from an earlier run of a restarted command.

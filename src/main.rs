@@ -123,6 +123,8 @@ fn main() -> Result<ExitCode> {
     }
     let (tx, rx) = mpsc::sync_channel(QUEUE);
     let interactive = io::stdout().is_terminal();
+    #[cfg(unix)]
+    watch_signals(tx.clone())?;
 
     let kill = Kill {
         others: match (cli.kill_others, cli.kill_others_on_fail) {
@@ -168,12 +170,29 @@ fn main() -> Result<ExitCode> {
     } else {
         pipe(&mut app, &rx)?;
     }
+    if let Some(signal) = app.signal() {
+        // What a shell reports for a program that died of this signal.
+        return Ok(ExitCode::from(u8::try_from(128 + signal).unwrap_or(1)));
+    }
     let met = cli.success.met(&cli.names, cli.commands.len(), app.exits());
     Ok(if met {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
     })
+}
+
+#[cfg(unix)]
+fn watch_signals(tx: SyncSender<Msg>) -> Result<()> {
+    use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
+
+    let mut signals = signal_hook::iterator::Signals::new([SIGHUP, SIGINT, SIGTERM])?;
+    thread::spawn(move || {
+        if let Some(signal) = signals.forever().next() {
+            let _ = tx.send(Msg::Signal(signal));
+        }
+    });
+    Ok(())
 }
 
 /// Without a terminal there is no TUI: the stream is printed as it arrives.
