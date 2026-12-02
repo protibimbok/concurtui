@@ -2,7 +2,7 @@
 
 use std::io::{Read, Write};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::SyncSender;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -15,6 +15,11 @@ use crate::size::PaneSize;
 
 /// How long commands get to exit after being asked to, before being killed.
 const GRACE: Duration = Duration::from_secs(3);
+
+/// How often a command that exited is checked for output still on its way,
+/// and how long at most: something it left running may keep printing.
+const SETTLE: Duration = Duration::from_millis(10);
+const DRAIN: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Signal {
@@ -53,6 +58,31 @@ impl Signal {
     }
 }
 
+#[derive(Default)]
+struct Reading {
+    chunks: AtomicUsize,
+    holding: AtomicBool,
+    done: AtomicBool,
+}
+
+impl Reading {
+    /// Waits until the output has ended, or nothing has come for [`SETTLE`]:
+    /// the pty stays open, and never ends, while anything else still has it.
+    fn settle(&self) {
+        let deadline = Instant::now() + DRAIN;
+        let mut idle_at = None;
+        while !self.done.load(Ordering::SeqCst) && Instant::now() < deadline {
+            let chunks = self.chunks.load(Ordering::SeqCst);
+            let now = (!self.holding.load(Ordering::SeqCst)).then_some(chunks);
+            if now.is_some() && now == idle_at {
+                break;
+            }
+            idle_at = now;
+            thread::sleep(SETTLE);
+        }
+    }
+}
+
 /// A command running in its own PTY.
 ///
 /// Output is sent to the main loop as [`Msg::Output`] by a reader thread, and
@@ -87,25 +117,33 @@ impl Proc {
         let writer = pair.master.take_writer()?;
 
         let out_tx = tx.clone();
+        let reading = Arc::new(Reading::default());
+        let progress = reading.clone();
         thread::spawn(move || {
             let mut buf = [0u8; 8192];
             loop {
                 match reader.read(&mut buf) {
                     Ok(0) | Err(_) => break,
                     Ok(n) => {
+                        progress.holding.store(true, Ordering::SeqCst);
+                        progress.chunks.fetch_add(1, Ordering::SeqCst);
                         let bytes = buf[..n].to_vec();
-                        if out_tx.send(Msg::Output { id, bytes }).is_err() {
+                        let sent = out_tx.send(Msg::Output { id, bytes });
+                        progress.holding.store(false, Ordering::SeqCst);
+                        if sent.is_err() {
                             break;
                         }
                     }
                 }
             }
+            progress.done.store(true, Ordering::SeqCst);
         });
 
         let exited_flag = exited.clone();
         thread::spawn(move || {
             let code = child.wait().map_or(1, |status| status.exit_code());
             exited_flag.store(true, Ordering::SeqCst);
+            reading.settle();
             let _ = tx.send(Msg::Exited { id, code });
         });
 
