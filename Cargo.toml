@@ -2,6 +2,7 @@
 name = "concurtui"
 version = "1.0.0"
 edition = "2024"
+rust-version = "1.88"
 description = "Run several commands in parallel and switch between their output in a TUI"
 license = "MIT"
 repository = "https://github.com/protibimbok/concurtui"
