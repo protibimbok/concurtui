@@ -151,7 +151,7 @@ fn draw_command(frame: &mut Frame, areas: &Areas, app: &App, theme: &Theme) {
     let left = if areas.compact {
         chip(
             format!(" {}/{} {} ", app.active() + 1, panes.len(), pane.name()),
-            theme.tab(app.active()),
+            app.color(app.active()),
         )
     } else {
         // Only the first line of a multi-line command fits.

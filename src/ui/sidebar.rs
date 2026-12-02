@@ -20,7 +20,7 @@ pub(super) fn draw_sidebar(frame: &mut Frame, area: Rect, app: &App, theme: &The
     frame.render_widget(block, area);
 
     for ((i, pane), row) in app.panes().iter().enumerate().zip(inner.rows()) {
-        let color = theme.tab(i);
+        let color = app.color(i);
         let selected = i == app.active();
         let number = if i < 9 {
             (i + 1).to_string()

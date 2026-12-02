@@ -11,12 +11,13 @@ use crossterm::event::{
 use crossterm::style::SetForegroundColor;
 use ratatui::backend::IntoCrossterm;
 use ratatui::layout::{Position, Rect};
+use ratatui::style::Color;
 
 use crate::pane::{self, Pane, Status};
 use crate::process::Signal;
 use crate::search::Search;
 use crate::stream::Stream;
-use crate::ui::{self, Areas, Theme, Thumb};
+use crate::ui::{self, Areas, Thumb};
 use crate::view::View;
 
 /// Lines scrolled per mouse wheel step.
@@ -76,6 +77,13 @@ pub struct Kill {
     pub timeout: Option<Duration>,
 }
 
+pub struct Options {
+    pub title: Option<String>,
+    pub streaming: bool,
+    pub kill: Kill,
+    pub colors: Vec<Color>,
+}
+
 pub struct App {
     panes: Vec<Pane>,
     active: usize,
@@ -95,6 +103,7 @@ pub struct App {
     areas: Areas,
     sidebar_width: u16,
     title: Option<String>,
+    colors: Vec<Color>,
     cwd: String,
     tx: Sender<Msg>,
 }
@@ -103,12 +112,16 @@ impl App {
     pub fn new(
         commands: &[String],
         names: &[String],
-        title: Option<String>,
-        streaming: bool,
-        kill: Kill,
+        options: Options,
         (cols, rows): (u16, u16),
         tx: Sender<Msg>,
     ) -> Result<Self> {
+        let Options {
+            title,
+            streaming,
+            kill,
+            colors,
+        } = options;
         let names: Vec<String> = commands
             .iter()
             .enumerate()
@@ -121,12 +134,8 @@ impl App {
         let screen = Rect::new(0, 0, cols, rows);
         let tabs = Areas::new(screen, sidebar_width, title.is_some());
         let wide = Areas::new(screen, 0, title.is_some());
-        let theme = Theme::detect();
-        let labels = names.iter().enumerate();
-        let stream = Stream::new(
-            labels.map(|(i, name)| (name.as_str(), theme.tab(i))),
-            wide.pane_size(),
-        );
+        let labels = names.iter().map(String::as_str).zip(colors.iter().copied());
+        let stream = Stream::new(labels, wide.pane_size());
         let panes = names
             .into_iter()
             .zip(commands)
@@ -152,6 +161,7 @@ impl App {
             areas: if streaming { wide } else { tabs },
             sidebar_width,
             title,
+            colors,
             cwd: working_dir(),
             tx,
         })
@@ -219,6 +229,11 @@ impl App {
         Areas::new(self.screen, sidebar_width, self.title.is_some())
     }
 
+    /// The color command `pane` is labelled with.
+    pub fn color(&self, pane: usize) -> Color {
+        self.colors[pane]
+    }
+
     pub fn title(&self) -> Option<&str> {
         self.title.as_deref()
     }
@@ -240,13 +255,12 @@ impl App {
         if self.streaming {
             return self.stream.formatted();
         }
-        let theme = Theme::detect();
         let mut bytes = Vec::new();
         for (i, pane) in self.panes.iter_mut().enumerate() {
             if i > 0 {
                 bytes.push(b'\n');
             }
-            let color = SetForegroundColor(theme.tab(i).into_crossterm());
+            let color = SetForegroundColor(self.colors[i].into_crossterm());
             let status = match pane.status() {
                 Status::Running => String::new(),
                 Status::Exited(code) => format!(" \x1b[2mexited with code {code}"),

@@ -40,7 +40,7 @@ pub(super) fn footer<'a>(app: &'a App, theme: &Theme, areas: &Areas) -> Vec<Span
                 let style = if app.stream().is_hidden(i) {
                     Style::new().fg(theme.border).crossed_out()
                 } else {
-                    Style::new().fg(theme.tab(i))
+                    Style::new().fg(app.color(i))
                 };
                 let number = if i < 9 {
                     format!("{} ", i + 1)

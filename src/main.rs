@@ -1,4 +1,5 @@
 mod app;
+mod color;
 mod pane;
 mod process;
 mod search;
@@ -24,7 +25,8 @@ use crossterm::terminal::{
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 
-use app::{App, Kill, KillOthers, Msg};
+use app::{App, Kill, KillOthers, Msg, Options};
+use color::PrefixColors;
 use process::Signal;
 use success::Success;
 use ui::Theme;
@@ -35,6 +37,12 @@ struct Cli {
     /// Tab labels, comma-separated and in command order [default: the command text]
     #[arg(short, long, value_delimiter = ',', value_name = "NAME")]
     names: Vec<String>,
+
+    /// Colors of the commands' labels, comma-separated and in command order;
+    /// the last one is repeated: auto, a name such as red or redBright,
+    /// #RRGGBB, rgb(R,G,B) or ansi256(N)
+    #[arg(short = 'c', long, default_value = "auto", value_name = "COLORS")]
+    prefix_colors: PrefixColors,
 
     /// Which commands must exit with code 0 for concurtui to do so too: all,
     /// first, last, command-{name|index} or !command-{name|index}
@@ -101,9 +109,14 @@ fn main() -> Result<ExitCode> {
     let mut app = App::new(
         &cli.commands,
         &cli.names,
-        cli.title,
-        cli.stream,
-        kill,
+        Options {
+            title: cli.title,
+            streaming: cli.stream,
+            kill,
+            colors: cli
+                .prefix_colors
+                .resolve(cli.commands.len(), Theme::detect()),
+        },
         crossterm::terminal::size()?,
         tx.clone(),
     )?;

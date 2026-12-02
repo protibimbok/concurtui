@@ -103,6 +103,19 @@ Labels longer than 20 characters are cut short. `--title` adds a top row
 with that text and the working directory. `--stream` starts in
 [stream mode](#stream-mode).
 
+`-c/--prefix-colors` sets the color each command is labelled with in the
+sidebar and the stream, as a comma-separated list in command order:
+
+```sh
+concurtui -c "red,#23de43,rgb(255,136,0)" "npm run dev" "npm run api" "cargo watch -x test"
+```
+
+A color is a name (`black`, `red`, `green`, `yellow`, `blue`, `magenta`,
+`cyan`, `white`, `gray`, or one of them with `Bright` added, as in
+`redBright`), `#RRGGBB`, `rgb(R,G,B)`, `ansi256(N)`, or `auto` for the next
+color concurtui would have picked. With more commands than colors, the last
+color is used for the rest.
+
 `-s/--success` picks the commands that must exit with code 0 for concurtui to
 exit with 0 rather than 1: `all` (the default), `first`, `last`,
 `command-{name|index}` or `!command-{name|index}`. Commands still running
