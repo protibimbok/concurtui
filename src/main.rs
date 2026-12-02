@@ -18,7 +18,8 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
-use clap::Parser;
+use clap::error::ErrorKind;
+use clap::{CommandFactory, Parser};
 use crossterm::event::{self, DisableMouseCapture, EnableMouseCapture};
 use crossterm::execute;
 use crossterm::terminal::{
@@ -112,6 +113,11 @@ const QUEUE: usize = 256;
 
 fn main() -> Result<ExitCode> {
     let cli = Cli::parse();
+    if let Err(message) = cli.success.check(&cli.names, cli.commands.len()) {
+        Cli::command()
+            .error(ErrorKind::ValueValidation, message)
+            .exit();
+    }
     let (tx, rx) = mpsc::sync_channel(QUEUE);
 
     let kill = Kill {

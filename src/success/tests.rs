@@ -54,7 +54,25 @@ fn command_matches_by_name_or_index() {
 }
 
 #[test]
-fn an_unknown_command_is_a_failure() {
-    assert!(!met("command-nope", &[(0, 0)]));
-    assert!(!met("command-7", &[(0, 0)]));
+fn a_policy_naming_no_command_is_rejected() {
+    let names = ["web".to_string(), "api".to_string()];
+    let check = |policy: &str| policy.parse::<Success>().unwrap().check(&names, 3);
+    for policy in [
+        "all",
+        "first",
+        "last",
+        "command-api",
+        "!command-web",
+        "command-2",
+    ] {
+        assert_eq!(check(policy), Ok(()), "{policy}");
+    }
+    for policy in ["command-nope", "!command-nope", "command-3"] {
+        assert!(check(policy).is_err(), "{policy}");
+    }
+    assert!(
+        check("!command-nope")
+            .unwrap_err()
+            .contains("'!command-nope'")
+    );
 }

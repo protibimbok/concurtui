@@ -47,19 +47,34 @@ impl Success {
             Self::First => exits.first().is_none_or(ok),
             Self::Last => exits.last().is_none_or(ok),
             Self::Command { target, except } => {
-                let index = target.parse::<usize>().ok();
-                let targets: Vec<usize> = (0..count)
-                    .filter(|&i| {
-                        index == Some(i) || names.get(i).is_some_and(|n| n.trim() == target)
-                    })
-                    .collect();
-                let mut chosen = exits
+                let targets = targets(target, names, count);
+                exits
                     .iter()
-                    .filter(|(pane, _)| targets.contains(pane) != *except);
-                (*except || !targets.is_empty()) && chosen.all(ok)
+                    .filter(|(pane, _)| targets.contains(pane) != *except)
+                    .all(ok)
             }
         }
     }
+
+    pub fn check(&self, names: &[String], count: usize) -> Result<(), String> {
+        match self {
+            Self::Command { target, except } if targets(target, names, count).is_empty() => {
+                let not = if *except { "!" } else { "" };
+                Err(format!(
+                    "invalid value '{not}command-{target}' for '--success <POLICY>': \
+                     no command is named or numbered `{target}`"
+                ))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+fn targets(target: &str, names: &[String], count: usize) -> Vec<usize> {
+    let index = target.parse::<usize>().ok();
+    (0..count)
+        .filter(|&i| index == Some(i) || names.get(i).is_some_and(|n| n.trim() == target))
+        .collect()
 }
 
 #[cfg(test)]
