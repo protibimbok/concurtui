@@ -1,6 +1,8 @@
 //! Application state and input handling.
 
 use std::sync::mpsc::Sender;
+use std::thread;
+use std::time::Duration;
 
 use anyhow::Result;
 use crossterm::event::{
@@ -11,6 +13,7 @@ use ratatui::backend::IntoCrossterm;
 use ratatui::layout::{Position, Rect};
 
 use crate::pane::{self, Pane, Status};
+use crate::process::Signal;
 use crate::search::Search;
 use crate::stream::Stream;
 use crate::ui::{self, Areas, Theme, Thumb};
@@ -30,8 +33,16 @@ pub struct Id {
 
 pub enum Msg {
     Input(Event),
-    Output { id: Id, bytes: Vec<u8> },
-    Exited { id: Id, code: u32 },
+    Output {
+        id: Id,
+        bytes: Vec<u8>,
+    },
+    Exited {
+        id: Id,
+        code: u32,
+    },
+    /// The kill timeout ran out for these runs.
+    ForceKill(Vec<Id>),
 }
 
 /// What key presses do.
@@ -58,13 +69,22 @@ pub enum KillOthers {
     Always,
 }
 
+#[derive(Clone, Copy)]
+pub struct Kill {
+    pub others: KillOthers,
+    pub signal: Signal,
+    pub timeout: Option<Duration>,
+}
+
 pub struct App {
     panes: Vec<Pane>,
     active: usize,
     stream: Stream,
     streaming: bool,
     exits: Vec<(usize, u32)>,
-    kill_others: KillOthers,
+    kill: Kill,
+    /// The runs that were stopped because another command exited.
+    signalled: Vec<Id>,
     quit: bool,
     mode: Mode,
     /// While the scrollbar is dragged: the row of the thumb that is held.
@@ -85,7 +105,7 @@ impl App {
         names: &[String],
         title: Option<String>,
         streaming: bool,
-        kill_others: KillOthers,
+        kill: Kill,
         (cols, rows): (u16, u16),
         tx: Sender<Msg>,
     ) -> Result<Self> {
@@ -121,7 +141,8 @@ impl App {
             stream,
             streaming,
             exits: Vec::new(),
-            kill_others,
+            kill,
+            signalled: Vec::new(),
             quit: false,
             mode: Mode::Normal,
             drag: None,
@@ -254,13 +275,13 @@ impl App {
                 self.exits.push((id.pane, code));
                 self.stream
                     .end(id.pane, &format!("exited with code {code}"));
-                let kill = match self.kill_others {
+                let kill = match self.kill.others {
                     KillOthers::Never => false,
                     KillOthers::OnFail => code != 0,
                     KillOthers::Always => true,
                 };
-                if kill {
-                    pane::stop_others(&mut self.panes, id.pane);
+                if kill && !self.signalled.contains(&id) {
+                    self.kill_others(id.pane);
                 }
                 if self
                     .panes
@@ -308,6 +329,14 @@ impl App {
             Msg::Input(Event::Resize(cols, rows)) => {
                 self.resize(cols, rows);
                 true
+            }
+            Msg::ForceKill(ids) => {
+                for id in ids {
+                    if self.is_current(id) {
+                        self.panes[id.pane].kill();
+                    }
+                }
+                false
             }
             // Unhandled input, and events from an earlier run of a restarted command.
             Msg::Output { .. } | Msg::Exited { .. } | Msg::Input(_) => false,
@@ -528,6 +557,24 @@ impl App {
         let before = view.screen().scrollback();
         view.scroll_to(history - thumb.top_line(height, history, top));
         view.screen().scrollback() != before
+    }
+
+    /// Signals every command but `keep`'s without waiting for them, so the
+    /// screen keeps updating while they shut down.
+    fn kill_others(&mut self, keep: usize) {
+        let signal = self.kill.signal;
+        let stopped = pane::signal_others(&mut self.panes, keep, signal);
+        self.signalled.extend(&stopped);
+        if let Some(timeout) = self.kill.timeout
+            && signal != Signal::Kill
+            && !stopped.is_empty()
+        {
+            let tx = self.tx.clone();
+            thread::spawn(move || {
+                thread::sleep(timeout);
+                let _ = tx.send(Msg::ForceKill(stopped));
+            });
+        }
     }
 
     fn is_current(&self, id: Id) -> bool {

@@ -16,6 +16,43 @@ use crate::size::PaneSize;
 /// How long commands get to exit after being asked to, before being killed.
 const GRACE: Duration = Duration::from_secs(3);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Signal {
+    Term,
+    Kill,
+    Int,
+    Hup,
+    Quit,
+}
+
+impl std::str::FromStr for Signal {
+    type Err = String;
+
+    fn from_str(name: &str) -> Result<Self, Self::Err> {
+        match name {
+            "SIGTERM" => Ok(Self::Term),
+            "SIGKILL" => Ok(Self::Kill),
+            "SIGINT" => Ok(Self::Int),
+            "SIGHUP" => Ok(Self::Hup),
+            "SIGQUIT" => Ok(Self::Quit),
+            _ => Err("expected SIGTERM, SIGKILL, SIGINT, SIGHUP or SIGQUIT".to_string()),
+        }
+    }
+}
+
+#[cfg(unix)]
+impl Signal {
+    fn number(self) -> libc::c_int {
+        match self {
+            Self::Term => libc::SIGTERM,
+            Self::Kill => libc::SIGKILL,
+            Self::Int => libc::SIGINT,
+            Self::Hup => libc::SIGHUP,
+            Self::Quit => libc::SIGQUIT,
+        }
+    }
+}
+
 /// A command running in its own PTY.
 ///
 /// Output is sent to the main loop as [`Msg::Output`] by a reader thread, and
@@ -97,17 +134,19 @@ impl Proc {
         !self.exited.load(Ordering::SeqCst)
     }
 
-    /// Asks the command and everything it started to exit.
-    fn terminate(&mut self) {
+    /// Sends `signal` to the command and everything it started.
+    pub fn signal(&mut self, signal: Signal) {
         let Some(pid) = self.pid else {
             return self.kill();
         };
         #[cfg(unix)]
-        signal_group(pid, libc::SIGTERM);
-        // Windows has no process groups and no SIGTERM. `taskkill` without
+        signal_group(pid, signal.number());
+        // Windows has no process groups and no signals. `taskkill` without
         // `/F` only posts a close message to windows, which console programs
-        // never see, so the tree is killed outright and the grace period only
-        // covers the time that takes.
+        // never see, so the tree is killed outright whatever the signal, and
+        // the grace period only covers the time that takes.
+        #[cfg(windows)]
+        let _ = signal;
         #[cfg(windows)]
         {
             let killed = std::process::Command::new("taskkill")
@@ -122,7 +161,7 @@ impl Proc {
     }
 
     /// Forcefully kills the command (and on Unix its process group).
-    fn kill(&mut self) {
+    pub fn kill(&mut self) {
         #[cfg(unix)]
         if let Some(pid) = self.pid {
             signal_group(pid, libc::SIGKILL);
@@ -157,7 +196,7 @@ impl Drop for Proc {
 pub fn stop_all<'a>(procs: impl IntoIterator<Item = &'a mut Proc>) {
     let mut running: Vec<_> = procs.into_iter().filter(|p| p.is_running()).collect();
     for proc in &mut running {
-        proc.terminate();
+        proc.signal(Signal::Term);
     }
     let deadline = Instant::now() + GRACE;
     while running.iter().any(|p| p.is_running()) && Instant::now() < deadline {

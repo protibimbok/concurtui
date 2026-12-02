@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 
 use crate::app::{Id, Msg};
-use crate::process::{self, Proc};
+use crate::process::{self, Proc, Signal};
 use crate::size::PaneSize;
 use crate::view::View;
 
@@ -112,6 +112,12 @@ impl Pane {
         self.status = Status::Exited(code);
     }
 
+    pub fn kill(&mut self) {
+        if self.proc.is_running() {
+            self.proc.kill();
+        }
+    }
+
     /// Sends bytes to the command, as if they were typed.
     pub fn write(&mut self, bytes: &[u8]) {
         self.proc.write(bytes);
@@ -123,8 +129,15 @@ pub fn stop_all(panes: &mut [Pane]) {
     process::stop_all(panes.iter_mut().map(|pane| &mut pane.proc));
 }
 
-/// Stops every running command except `keep`'s.
-pub fn stop_others(panes: &mut [Pane], keep: usize) {
+/// Sends `signal` to every running command except `keep`'s and returns
+/// the runs it was sent to.
+pub fn signal_others(panes: &mut [Pane], keep: usize, signal: Signal) -> Vec<Id> {
     let others = panes.iter_mut().enumerate().filter(|(i, _)| *i != keep);
-    process::stop_all(others.map(|(_, pane)| &mut pane.proc));
+    others
+        .filter(|(_, pane)| pane.proc.is_running())
+        .map(|(_, pane)| {
+            pane.proc.signal(signal);
+            pane.id
+        })
+        .collect()
 }

@@ -24,7 +24,8 @@ use crossterm::terminal::{
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 
-use app::{App, KillOthers, Msg};
+use app::{App, Kill, KillOthers, Msg};
+use process::Signal;
 use success::Success;
 use ui::Theme;
 
@@ -48,6 +49,21 @@ struct Cli {
     #[arg(long)]
     kill_others_on_fail: bool,
 
+    /// Signal sent to the other commands by --kill-others and
+    /// --kill-others-on-fail: SIGTERM, SIGKILL, SIGINT, SIGHUP or SIGQUIT
+    #[arg(
+        long,
+        visible_alias = "ks",
+        default_value = "SIGTERM",
+        value_name = "SIGNAL"
+    )]
+    kill_signal: Signal,
+
+    /// Milliseconds the other commands get to exit after that signal before
+    /// being killed with SIGKILL [default: no limit]
+    #[arg(long, value_name = "MS")]
+    kill_timeout: Option<u64>,
+
     /// Adds a top row showing this text and the working directory
     #[arg(long)]
     title: Option<String>,
@@ -70,17 +86,24 @@ fn main() -> Result<ExitCode> {
     let cli = Cli::parse();
     let (tx, rx) = mpsc::channel();
 
-    let kill_others = match (cli.kill_others, cli.kill_others_on_fail) {
-        (true, _) => KillOthers::Always,
-        (false, true) => KillOthers::OnFail,
-        (false, false) => KillOthers::Never,
+    let kill = Kill {
+        others: match (cli.kill_others, cli.kill_others_on_fail) {
+            (true, _) => KillOthers::Always,
+            (false, true) => KillOthers::OnFail,
+            (false, false) => KillOthers::Never,
+        },
+        signal: cli.kill_signal,
+        timeout: cli
+            .kill_timeout
+            .filter(|&ms| ms > 0)
+            .map(Duration::from_millis),
     };
     let mut app = App::new(
         &cli.commands,
         &cli.names,
         cli.title,
         cli.stream,
-        kill_others,
+        kill,
         crossterm::terminal::size()?,
         tx.clone(),
     )?;

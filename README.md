@@ -117,6 +117,12 @@ the command that finished.
 `--kill-others-on-fail` does the same, but only when a command exits with a
 non-zero code; commands that exit cleanly leave the others running.
 
+Both send the other commands `SIGTERM` and wait for them to exit.
+`--kill-signal` sends `SIGKILL`, `SIGINT`, `SIGHUP` or `SIGQUIT` instead, and
+`--kill-timeout` is the number of milliseconds they get before being killed
+with `SIGKILL`; without it they are given as long as they take. On Windows
+there are no signals: the process tree is killed outright.
+
 The sidebar marks each command as starting (a spinner), running (its number),
 exited successfully (green `✓`) or failed (red `✕`); the exit code is shown
 above the output. Exited commands keep their output on screen until you
