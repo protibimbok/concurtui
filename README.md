@@ -176,17 +176,3 @@ command's output in turn, each under its name.
 On quit, every command's process group gets `SIGTERM` and has 3 seconds to
 exit before being killed with `SIGKILL`. On Windows the process tree is
 killed.
-
-## Releasing
-
-Bump `version` in `Cargo.toml`, commit, then push a matching tag:
-
-```sh
-git tag v0.2.0 && git push origin v0.2.0
-```
-
-The release workflow builds every target and publishes the GitHub release
-(archives, `.deb`/`.rpm`/`.apk`, checksums), npm, crates.io, the AUR package,
-and triggers [pkg-dist](https://github.com/protibimbok/pkg-dist) for Homebrew
-and apt. npm and crates.io use trusted publishing (no tokens); the AUR and
-pkg-dist steps need the `AUR_KEY` and `PKG_DIST_TOKEN` repository secrets.
