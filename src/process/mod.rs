@@ -1,8 +1,11 @@
 //! Spawning commands inside pseudo-terminals.
 
+mod reading;
+mod signal;
+
 use std::io::{Read, Write};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::SyncSender;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -12,76 +15,14 @@ use portable_pty::{ChildKiller, CommandBuilder, MasterPty, native_pty_system};
 
 use crate::app::{Id, Msg};
 use crate::size::PaneSize;
+use reading::Reading;
+#[cfg(unix)]
+use signal::signal_group;
+
+pub use signal::Signal;
 
 /// How long commands get to exit after being asked to, before being killed.
 const GRACE: Duration = Duration::from_secs(3);
-
-/// How often a command that exited is checked for output still on its way,
-/// and how long at most: something it left running may keep printing.
-const SETTLE: Duration = Duration::from_millis(10);
-const DRAIN: Duration = Duration::from_secs(1);
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Signal {
-    Term,
-    Kill,
-    Int,
-    Hup,
-    Quit,
-}
-
-impl std::str::FromStr for Signal {
-    type Err = String;
-
-    fn from_str(name: &str) -> Result<Self, Self::Err> {
-        match name {
-            "SIGTERM" => Ok(Self::Term),
-            "SIGKILL" => Ok(Self::Kill),
-            "SIGINT" => Ok(Self::Int),
-            "SIGHUP" => Ok(Self::Hup),
-            "SIGQUIT" => Ok(Self::Quit),
-            _ => Err("expected SIGTERM, SIGKILL, SIGINT, SIGHUP or SIGQUIT".to_string()),
-        }
-    }
-}
-
-#[cfg(unix)]
-impl Signal {
-    fn number(self) -> libc::c_int {
-        match self {
-            Self::Term => libc::SIGTERM,
-            Self::Kill => libc::SIGKILL,
-            Self::Int => libc::SIGINT,
-            Self::Hup => libc::SIGHUP,
-            Self::Quit => libc::SIGQUIT,
-        }
-    }
-}
-
-#[derive(Default)]
-struct Reading {
-    chunks: AtomicUsize,
-    holding: AtomicBool,
-    done: AtomicBool,
-}
-
-impl Reading {
-    /// Waits until the output has ended, or nothing has come for [`SETTLE`]:
-    /// the pty stays open, and never ends, while anything else still has it.
-    fn settle(&self) {
-        let deadline = Instant::now() + DRAIN;
-        let mut idle_at = None;
-        while !self.done.load(Ordering::SeqCst) && Instant::now() < deadline {
-            let chunks = self.chunks.load(Ordering::SeqCst);
-            let now = (!self.holding.load(Ordering::SeqCst)).then_some(chunks);
-            if now.is_some() && now == idle_at {
-                break;
-            }
-            idle_at = now;
-            thread::sleep(SETTLE);
-        }
-    }
-}
 
 /// A command running in its own PTY.
 ///
@@ -209,20 +150,6 @@ impl Proc {
             signal_group(pid, libc::SIGKILL);
         }
         let _ = self.killer.kill();
-    }
-}
-
-/// Sends `signal` to the command's whole process group.
-#[cfg(unix)]
-fn signal_group(pid: u32, signal: libc::c_int) {
-    let Ok(group) = libc::pid_t::try_from(pid) else {
-        return;
-    };
-    // SAFETY: `kill` takes plain integers and has no memory-safety
-    // requirements. The pty starts each command as a session leader, so its
-    // pid is also its process group id, and a negative pid targets the group.
-    unsafe {
-        libc::kill(-group, signal);
     }
 }
 
