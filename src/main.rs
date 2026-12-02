@@ -13,7 +13,7 @@ mod view;
 
 use std::io::{self, Stdout, Write};
 use std::process::ExitCode;
-use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -108,9 +108,11 @@ type Term = Terminal<CrosstermBackend<Stdout>>;
 /// Minimum time between two redraws (about 60 fps).
 const FRAME: Duration = Duration::from_millis(16);
 
+const QUEUE: usize = 256;
+
 fn main() -> Result<ExitCode> {
     let cli = Cli::parse();
-    let (tx, rx) = mpsc::channel();
+    let (tx, rx) = mpsc::sync_channel(QUEUE);
 
     let kill = Kill {
         others: match (cli.kill_others, cli.kill_others_on_fail) {
@@ -159,7 +161,7 @@ fn main() -> Result<ExitCode> {
 fn run(
     terminal: &mut Term,
     app: &mut App,
-    input_tx: Sender<Msg>,
+    input_tx: SyncSender<Msg>,
     rx: &Receiver<Msg>,
 ) -> Result<()> {
     thread::spawn(move || {

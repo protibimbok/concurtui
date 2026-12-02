@@ -3,7 +3,7 @@
 use std::io::{Read, Write};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::SyncSender;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -69,7 +69,7 @@ pub struct Proc {
 }
 
 impl Proc {
-    pub fn spawn(id: Id, command: &str, size: PaneSize, tx: Sender<Msg>) -> Result<Self> {
+    pub fn spawn(id: Id, command: &str, size: PaneSize, tx: SyncSender<Msg>) -> Result<Self> {
         let pair = native_pty_system()
             .openpty(size.into())
             .context("failed to open a pty")?;

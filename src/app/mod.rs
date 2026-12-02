@@ -1,6 +1,6 @@
 //! Application state and input handling.
 
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::SyncSender;
 use std::thread;
 use std::time::Duration;
 
@@ -109,7 +109,7 @@ pub struct App {
     title: Option<String>,
     colors: Vec<Color>,
     cwd: String,
-    tx: Sender<Msg>,
+    tx: SyncSender<Msg>,
 }
 
 impl App {
@@ -118,7 +118,7 @@ impl App {
         names: &[String],
         options: Options,
         (cols, rows): (u16, u16),
-        tx: Sender<Msg>,
+        tx: SyncSender<Msg>,
     ) -> Result<Self> {
         let Options {
             title,

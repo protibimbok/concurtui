@@ -1,6 +1,6 @@
 //! One command and the terminal screen it draws on.
 
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::SyncSender;
 use std::time::{Duration, Instant};
 
 use anyhow::Result;
@@ -65,7 +65,7 @@ impl Pane {
         name: String,
         command: String,
         size: PaneSize,
-        tx: &Sender<Msg>,
+        tx: &SyncSender<Msg>,
     ) -> Result<Self> {
         let id = Id {
             pane: index,
@@ -83,7 +83,7 @@ impl Pane {
     }
 
     /// Stops the command if needed and starts it again on a clean screen.
-    pub fn restart(&mut self, size: PaneSize, tx: &Sender<Msg>) {
+    pub fn restart(&mut self, size: PaneSize, tx: &SyncSender<Msg>) {
         process::stop_all([&mut self.proc]);
         self.id.run += 1;
         self.view = View::new(size);
