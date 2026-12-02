@@ -51,13 +51,20 @@ pub enum Mode {
     Filter,
 }
 
+#[derive(Clone, Copy)]
+pub enum KillOthers {
+    Never,
+    OnFail,
+    Always,
+}
+
 pub struct App {
     panes: Vec<Pane>,
     active: usize,
     stream: Stream,
     streaming: bool,
     exits: Vec<(usize, u32)>,
-    kill_others: bool,
+    kill_others: KillOthers,
     quit: bool,
     mode: Mode,
     /// While the scrollbar is dragged: the row of the thumb that is held.
@@ -78,7 +85,7 @@ impl App {
         names: &[String],
         title: Option<String>,
         streaming: bool,
-        kill_others: bool,
+        kill_others: KillOthers,
         (cols, rows): (u16, u16),
         tx: Sender<Msg>,
     ) -> Result<Self> {
@@ -247,7 +254,12 @@ impl App {
                 self.exits.push((id.pane, code));
                 self.stream
                     .end(id.pane, &format!("exited with code {code}"));
-                if self.kill_others {
+                let kill = match self.kill_others {
+                    KillOthers::Never => false,
+                    KillOthers::OnFail => code != 0,
+                    KillOthers::Always => true,
+                };
+                if kill {
                     pane::stop_others(&mut self.panes, id.pane);
                 }
                 if self

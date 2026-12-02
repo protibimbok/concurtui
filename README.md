@@ -114,6 +114,9 @@ failed, so with the default `--success all` the exit code is 1; pair it with
 `--success first` or `--success command-{name|index}` to take the result from
 the command that finished.
 
+`--kill-others-on-fail` does the same, but only when a command exits with a
+non-zero code; commands that exit cleanly leave the others running.
+
 The sidebar marks each command as starting (a spinner), running (its number),
 exited successfully (green `✓`) or failed (red `✕`); the exit code is shown
 above the output. Exited commands keep their output on screen until you

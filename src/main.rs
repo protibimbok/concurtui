@@ -24,7 +24,7 @@ use crossterm::terminal::{
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
 
-use app::{App, Msg};
+use app::{App, KillOthers, Msg};
 use success::Success;
 use ui::Theme;
 
@@ -43,6 +43,10 @@ struct Cli {
     /// Stops the other commands as soon as one exits
     #[arg(short, long)]
     kill_others: bool,
+
+    /// Stops the other commands as soon as one exits with a non-zero code
+    #[arg(long)]
+    kill_others_on_fail: bool,
 
     /// Adds a top row showing this text and the working directory
     #[arg(long)]
@@ -66,12 +70,17 @@ fn main() -> Result<ExitCode> {
     let cli = Cli::parse();
     let (tx, rx) = mpsc::channel();
 
+    let kill_others = match (cli.kill_others, cli.kill_others_on_fail) {
+        (true, _) => KillOthers::Always,
+        (false, true) => KillOthers::OnFail,
+        (false, false) => KillOthers::Never,
+    };
     let mut app = App::new(
         &cli.commands,
         &cli.names,
         cli.title,
         cli.stream,
-        cli.kill_others,
+        kill_others,
         crossterm::terminal::size()?,
         tx.clone(),
     )?;
