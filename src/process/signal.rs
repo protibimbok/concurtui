@@ -48,3 +48,13 @@ pub(super) fn signal_group(pid: u32, signal: libc::c_int) {
         libc::kill(-group, signal);
     }
 }
+
+/// Whether anything is left in the command's process group.
+#[cfg(unix)]
+pub(super) fn group_alive(pid: u32) -> bool {
+    let Ok(group) = libc::pid_t::try_from(pid) else {
+        return false;
+    };
+    // SAFETY: as in `signal_group`; signal 0 sends nothing and only checks.
+    unsafe { libc::kill(-group, 0) == 0 }
+}

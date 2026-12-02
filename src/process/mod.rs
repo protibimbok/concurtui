@@ -17,7 +17,7 @@ use crate::app::{Id, Msg};
 use crate::size::PaneSize;
 use reading::Reading;
 #[cfg(unix)]
-use signal::signal_group;
+use signal::{group_alive, signal_group};
 
 pub use signal::Signal;
 
@@ -117,6 +117,15 @@ impl Proc {
         !self.exited.load(Ordering::SeqCst)
     }
 
+    /// Whether the command, or on Unix anything it started, is still alive.
+    fn lingers(&self) -> bool {
+        #[cfg(unix)]
+        let group = self.pid.is_some_and(group_alive);
+        #[cfg(not(unix))]
+        let group = false;
+        self.is_running() || group
+    }
+
     /// Sends `signal` to the command and everything it started.
     pub fn signal(&mut self, signal: Signal) {
         let Some(pid) = self.pid else {
@@ -168,11 +177,11 @@ pub fn stop_all<'a>(procs: impl IntoIterator<Item = &'a mut Proc>) {
         proc.signal(Signal::Term);
     }
     let deadline = Instant::now() + GRACE;
-    while running.iter().any(|p| p.is_running()) && Instant::now() < deadline {
+    while running.iter().any(|p| p.lingers()) && Instant::now() < deadline {
         thread::sleep(Duration::from_millis(20));
     }
     for proc in running {
-        if proc.is_running() {
+        if proc.lingers() {
             proc.kill();
         }
     }
