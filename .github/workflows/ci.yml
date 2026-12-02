@@ -50,5 +50,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       # Keep in step with rust-version in Cargo.toml.
-      - uses: dtolnay/rust-toolchain@1.88
+      - uses: dtolnay/rust-toolchain@1.120
       - run: cargo check --locked
