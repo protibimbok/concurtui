@@ -17,6 +17,7 @@ use crate::pane::{self, Pane, Status};
 use crate::prefix::Prefix;
 use crate::process::Signal;
 use crate::search::Search;
+use crate::size::PaneSize;
 use crate::stream::{Label, Stream};
 use crate::timestamp::Timestamp;
 use crate::ui::{self, Areas, Thumb};
@@ -84,6 +85,7 @@ pub struct Kill {
 
 pub struct Options {
     pub title: Option<String>,
+    pub interactive: bool,
     pub streaming: bool,
     pub kill: Kill,
     pub colors: Vec<Color>,
@@ -126,6 +128,7 @@ impl App {
     ) -> Result<Self> {
         let Options {
             title,
+            interactive,
             streaming,
             kill,
             colors,
@@ -144,13 +147,16 @@ impl App {
         let screen = Rect::new(0, 0, cols, rows);
         let tabs = Areas::new(screen, sidebar_width, title.is_some());
         let wide = Areas::new(screen, 0, title.is_some());
+        let size = if interactive {
+            tabs.pane_size()
+        } else {
+            PaneSize { rows, cols }
+        };
         let panes: Vec<Pane> = names
             .into_iter()
             .zip(commands)
             .enumerate()
-            .map(|(i, (name, command))| {
-                Pane::spawn(i, name, command.clone(), tabs.pane_size(), &tx)
-            })
+            .map(|(i, (name, command))| Pane::spawn(i, name, command.clone(), size, &tx))
             .collect::<Result<_>>()?;
         let labels = panes.iter().zip(&colors).map(|(pane, &color)| Label {
             name: pane.name().to_string(),

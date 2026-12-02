@@ -143,6 +143,7 @@ fn main() -> Result<ExitCode> {
         &cli.names,
         Options {
             title: cli.title,
+            interactive,
             streaming: cli.stream || !interactive,
             kill,
             colors: cli
