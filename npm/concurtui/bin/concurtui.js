@@ -4,7 +4,7 @@
 // Runs the prebuilt binary from the platform package that npm installed
 // through optionalDependencies (only the one matching this os/cpu gets installed).
 
-const { spawnSync } = require("node:child_process");
+const { spawn } = require("node:child_process");
 
 const SUPPORTED = ["linux-x64", "linux-arm64", "darwin-x64", "darwin-arm64", "win32-x64"];
 const platform = `${process.platform}-${process.arch}`;
@@ -35,12 +35,22 @@ try {
   );
 }
 
-const result = spawnSync(binary, process.argv.slice(2), { stdio: "inherit" });
-if (result.error) {
-  fail(`failed to run ${binary}: ${result.error.message}`);
+const child = spawn(binary, process.argv.slice(2), { stdio: "inherit" });
+
+// Passed on rather than acted on, so this process stays until the binary
+// has stopped its commands instead of leaving it running on its own.
+const forwarded = ["SIGINT", "SIGTERM", "SIGHUP"];
+for (const signal of forwarded) {
+  process.on(signal, () => child.kill(signal));
 }
-if (result.signal) {
-  // Die the same way the binary did, so the shell sees the signal.
-  process.kill(process.pid, result.signal);
-}
-process.exit(result.status ?? 1);
+
+child.on("error", (error) => fail(`failed to run ${binary}: ${error.message}`));
+child.on("exit", (code, signal) => {
+  if (signal) {
+    // Die the same way the binary did, so the shell sees the signal.
+    for (const name of forwarded) process.removeAllListeners(name);
+    process.kill(process.pid, signal);
+    return;
+  }
+  process.exit(code ?? 1);
+});
