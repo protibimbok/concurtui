@@ -23,20 +23,18 @@ if ($env:PROCESSOR_ARCHITEW6432) { $arch = $env:PROCESSOR_ARCHITEW6432 }
 # arm64 Windows runs the x64 build through emulation.
 if ($arch -notin @('AMD64', 'ARM64')) { Fail "unsupported architecture: $arch (supported: x64)" }
 
+# The newest release has a fixed address, so finding it doesn't take the
+# GitHub API and its rate limit.
 $version = if ($env:CONCURTUI_VERSION) { $env:CONCURTUI_VERSION } else { 'latest' }
-if ($version -eq 'latest') {
-    try {
-        $version = (Invoke-RestMethod "https://api.github.com/repos/$Repo/releases/latest").tag_name
-    } catch {
-        Fail "could not resolve the latest release (no release yet, or GitHub rate limit): $_"
-    }
-} elseif (-not $version.StartsWith('v')) {
-    $version = "v$version"
+$base = if ($version -eq 'latest') {
+    "https://github.com/$Repo/releases/latest/download"
+} else {
+    if (-not $version.StartsWith('v')) { $version = "v$version" }
+    "https://github.com/$Repo/releases/download/$version"
 }
 
 $installDir = if ($env:CONCURTUI_INSTALL_DIR) { $env:CONCURTUI_INSTALL_DIR } else { Join-Path $env:LOCALAPPDATA "Programs\$Binary" }
 $archive = "${Binary}_windows_amd64.zip"
-$base = "https://github.com/$Repo/releases/download/$version"
 
 Info "Installing concurtui $version (windows/amd64) to $installDir..."
 

@@ -83,17 +83,14 @@ detect_arch() {
   esac
 }
 
-resolve_release_tag() {
-  if [ "$RELEASE" = "latest" ]; then
-    curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" \
-      | grep -m1 '"tag_name"' \
-      | sed -E 's/.*"tag_name"[[:space:]]*:[[:space:]]*"([^"]+)".*/\1/'
-  else
-    case "$RELEASE" in
-      v*) printf '%s\n' "$RELEASE" ;;
-      *)  printf 'v%s\n' "$RELEASE" ;;
-    esac
-  fi
+# The newest release has a fixed address, so finding it doesn't take the
+# GitHub API and its rate limit.
+release_url() {
+  case "$RELEASE" in
+    latest) printf 'https://github.com/%s/releases/latest/download\n' "$REPO" ;;
+    v*)     printf 'https://github.com/%s/releases/download/%s\n' "$REPO" "$RELEASE" ;;
+    *)      printf 'https://github.com/%s/releases/download/v%s\n' "$REPO" "$RELEASE" ;;
+  esac
 }
 
 verify_checksum() {
@@ -127,23 +124,22 @@ install_binary() {
 }
 
 install_via_release() {
-  local tag archive base
-
-  tag=$(resolve_release_tag)
-  [ -n "$tag" ] || error "could not resolve the release tag (no release yet, or GitHub rate limit)"
+  local archive base
 
   archive="${BINARY}_${OS}_${ARCH}.tar.gz"
-  base="https://github.com/${REPO}/releases/download/${tag}"
+  base=$(release_url)
 
-  info "Installing concurtui ${tag} (${OS}/${ARCH}) to ${INSTALL_DIR}..."
+  info "Installing concurtui ${RELEASE} (${OS}/${ARCH}) to ${INSTALL_DIR}..."
 
   # Global, not local: the EXIT trap runs after this function has returned.
   TMP_DIR=$(mktemp -d)
   trap 'rm -rf "$TMP_DIR"' EXIT
 
   info "Downloading ${base}/${archive}"
-  curl -fsSL "${base}/${archive}" -o "${TMP_DIR}/${archive}"
-  curl -fsSL "${base}/checksums.txt" -o "${TMP_DIR}/checksums.txt"
+  curl -fsSL "${base}/${archive}" -o "${TMP_DIR}/${archive}" \
+    || error "could not download ${archive} (is ${RELEASE} a release?)"
+  curl -fsSL "${base}/checksums.txt" -o "${TMP_DIR}/checksums.txt" \
+    || error "could not download checksums.txt"
   verify_checksum "${TMP_DIR}/${archive}" "${TMP_DIR}/checksums.txt"
   info "Checksum verified"
 
