@@ -1,6 +1,6 @@
 [package]
 name = "concurtui"
-version = "1.0.0"
+version = "2.0.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Run several commands in parallel and switch between their output in a TUI"
