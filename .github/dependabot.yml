@@ -5,3 +5,6 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      # Its version is the Rust version, which CI pins to our minimum.
+      - dependency-name: dtolnay/rust-toolchain
